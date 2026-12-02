@@ -1,6 +1,7 @@
-# Raymarching
+# Readable Raymarching
 
-Real-time raymarched scenes in GLSL, running in the browser with Three.js.
+Real-time raymarched scenes in GLSL, running in the browser with Three.js. 
+
 
 ## Scenes
 
