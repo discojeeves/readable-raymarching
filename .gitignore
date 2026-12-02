@@ -3,3 +3,6 @@ node_modules/
 
 # Private context for Claude Code (not published)
 CLAUDE.local.md
+
+# Personal editor settings
+.vscode/
