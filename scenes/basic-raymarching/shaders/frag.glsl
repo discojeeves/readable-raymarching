@@ -26,8 +26,9 @@ uniform float u_ambientIntensity;
 
 uniform float u_time;
 
-
-// ------ structs ------
+//
+// ─── Structs ───────────────────────────────────────────────────────────── ✣ ─
+//
 
 // Carries distance + material data through the scene
 struct surface {
@@ -37,98 +38,129 @@ struct surface {
     float isMetal; 
 };
 
-
 struct baseLight {
     vec3 color;
     float diffuseIntensity; 
     float ambientIntensity; 
-};/*
-------------------------*/
+};
 
 
+/* === Signed Distance Functions =========================================== ✣ ─
 
-//--- Signed Distance Functions -------------------------------
+  An SDF ("signed distance function") answers one question: how far is this
+  point from the shape's surface? Positive = outside, negative = inside,
+  zero = exactly on the surface.
 
-float sdSphere( vec3 pos, float r ) {
-    return length(pos) - r;
+  Every shape here is centered at the origin. To move a shape, move the point
+  the opposite way before passing it in: sdSphere(pos - spherePos, 1.0).
+
+  Most of these formulas come from Inigo Quilez's catalog:
+  https://iquilezles.org/articles/distfunctions/
+*/
+float sdSphere( vec3 pos, float radius ) {
+    return length(pos) - radius;
 }
 
-float sdBox( vec3 pos, vec3 dimensions) {
-
-    vec3 b = vec3(dimensions.x, dimensions.z, dimensions.y);
-    vec3 q = abs(pos) - b;
-    return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);
+float sdBox( vec3 pos, vec3 halfSize) {
+    //exploiting the box's symmetry across all axes lets us only do the math for the positive x, y, z
+    vec3 edgeDist = abs(pos) - halfSize;
+    float outsideDistance = length(max(edgeDist, 0.0));
+    float insideDistance = min(max(edgeDist.x, max(edgeDist.y, edgeDist.z)), 0.0);
+    return outsideDistance + insideDistance;
 }
 
-float sdTorus( vec3 pos, vec2 t ) {
-    vec2 q = vec2(length(pos.xz) - t.x, pos.y);
-    return length(q) - t.y;
+// A donut lying flat in the xz-plane.
+float sdTorus( vec3 pos, float ringRadius, float tubeRadius ) {
+    // Flatten to 2D (sideways distance from the ring, height); then it's just a circle.
+    vec2 offsetFromRing = vec2(length(pos.xz) - ringRadius, pos.y);
+    return length(offsetFromRing) - tubeRadius;
 }
 
+// Square-based pyramid, base 1 unit wide, sitting on y = 0.
+// Copied from Inigo Quilez with the original variable names; derivation is on his site.
 float sdPyramid( vec3 pos, float height ) {
-    float m2 = height*height + 0.25;
+    float m2 = height*height + 0.25;   // squared slant length of a face (0.5 = half the base)
 
+    // Fold onto one face: mirror into one quarter, then swap so x >= z.
     pos.xz = abs(pos.xz);
     pos.xz = (pos.z > pos.x) ? pos.zx : pos.xz;
     pos.xz -= 0.5;
 
     vec3 q = vec3( pos.z, height*pos.y - 0.5*pos.x, height*pos.x + 0.5*pos.y );
-    float s  = max(-q.x, 0.0);
-    float t  = clamp((q.y - 0.5*pos.z) / (m2 + 0.25), 0.0, 1.0);
-    float a  = m2*(q.x + s)*(q.x + s) + q.y*q.y;
-    float b  = m2*(q.x + 0.5*t)*(q.x + 0.5*t) + (q.y - m2*t)*(q.y - m2*t);
+    float s = max(-q.x, 0.0);
+    float t = clamp((q.y - 0.5*pos.z) / (m2 + 0.25), 0.0, 1.0);
+    float a = m2*(q.x + s)*(q.x + s) + q.y*q.y;
+    float b = m2*(q.x + 0.5*t)*(q.x + 0.5*t) + (q.y - m2*t)*(q.y - m2*t);
     float d2 = min(q.y, -q.x*m2 - q.y*0.5) > 0.0 ? 0.0 : min(a, b);
 
     return sqrt((d2 + q.z*q.z) / m2) * sign(max(q.z, -pos.y));
 }
 
-float sdLink( vec3 pos, float le, float r1, float r2 ) {
-    vec3 q = vec3(pos.x, max(abs(pos.y) - le, 0.0), pos.z);
-    return length(vec2(length(q.xy) - r1, q.z)) - r2;
+// A chain link: a torus stretched along y by 2 * halfLength.
+float sdLink( vec3 pos, float halfLength, float ringRadius, float tubeRadius ) {
+    // Collapse the straight middle section onto y = 0; then it's an upright torus.
+    vec3 collapsed = vec3(pos.x, max(abs(pos.y) - halfLength, 0.0), pos.z);
+    vec2 offsetFromRing = vec2(length(collapsed.xy) - ringRadius, collapsed.z);
+    return length(offsetFromRing) - tubeRadius;
 }
 
-float sdPlane( vec3 p, vec4 n ) {
-  // n must be normalized
-  return dot(p,n.xyz) + n.w;
-}  
+// Infinite flat plane facing `normal` (must be length 1), shifted by `offset`.
+// normal = up, offset = 1.5 puts the floor at y = -1.5.
+float sdPlane( vec3 pos, vec3 normal, float offset ) {
+    return dot(pos, normal) + offset;
+}
 
+// Every point within `radius` of the line segment from startPos to endPos.
 float sdCapsule( vec3 pos, vec3 startPos, vec3 endPos, float radius ) {
-  vec3 pa = pos - startPos, ba = endPos - startPos;
-  float h = clamp( dot(pa,ba)/dot(ba,ba), 0.0, 1.0 );
-  return length( pa - ba*h ) - radius;
-} /*
--------------------------------------------------------------*/
-
-
-
-//--- Operators (float)         -------------------------------
-// For composing distances only — e.g. rounding: sdBox(...) - 0.25
-
-float bsUnion( float d1, float d2 )              { return min(d1, d2); }
-float bsSub  ( float d1, float d2 )              { return max(-d1, d2); }
-float bsInt  ( float d1, float d2 )              { return max(d1, d2); }
-
-float smUnion( float d1, float d2, float k ) {
-    float h = clamp(0.5 + 0.5*(d2-d1)/k, 0.0, 1.0);
-    return mix(d2, d1, h) - k*h*(1.0-h);
+    vec3 segment    = endPos - startPos;
+    vec3 startToPos = pos - startPos;
+    // Where the closest point on the segment is: 0 = start, 1 = end.
+    float along = clamp(dot(startToPos, segment) / dot(segment, segment), 0.0, 1.0);
+    vec3 closestPoint = startPos + segment * along;
+    return length(pos - closestPoint) - radius;
 }
-float smSub  ( float d1, float d2, float k ) {
-    float h = clamp(0.5 - 0.5*(d2+d1)/k, 0.0, 1.0);
-    return mix(d2, -d1, h) + k*h*(1.0-h);
+
+
+//
+// ─── Combining Shapes ──────────────────────────────────────────────────── ✣ ─
+//
+// `union` is a reserved word in GLSL, hence the `op` prefix.
+
+// Union keeps the closer surface; intersect keeps the farther one.
+float opUnion    ( float distA, float distB ) { return min(distA, distB); }
+float opIntersect( float distA, float distB ) { return max(distA, distB); }
+
+// Negating flips the cutter inside-out; max keeps what's inside base AND outside cutter.
+float opSubtract( float cutterDist, float baseDist ) { return max(-cutterDist, baseDist); }
+
+// Smooth versions blend wherever the two surfaces are within `smoothness` of each other.
+float opSmoothUnion( float distA, float distB, float smoothness ) {
+    // 0 = all B, 1 = all A, 0.5 right on the seam.
+    float blend = clamp(0.5 + 0.5 * (distB - distA) / smoothness, 0.0, 1.0);
+    // A bump that peaks on the seam; subtracting it fills in the crease.
+    float bump = smoothness * blend * (1.0 - blend);
+    return mix(distB, distA, blend) - bump;
 }
-float smInt  ( float d1, float d2, float k ) {
-    float h = clamp(0.5 - 0.5*(d2-d1)/k, 0.0, 1.0);
-    return mix(d2, d1, h) + k*h*(1.0-h);
-}/*
--------------------------------------------------------------*/
+
+float opSmoothSubtract( float cutterDist, float baseDist, float smoothness ) {
+    float blend = clamp(0.5 - 0.5 * (baseDist + cutterDist) / smoothness, 0.0, 1.0);
+    float bump = smoothness * blend * (1.0 - blend);
+    return mix(baseDist, -cutterDist, blend) + bump;
+}
+
+float opSmoothIntersect( float distA, float distB, float smoothness ) {
+    float blend = clamp(0.5 - 0.5 * (distB - distA) / smoothness, 0.0, 1.0);
+    float bump = smoothness * blend * (1.0 - blend);
+    return mix(distB, distA, blend) + bump;
+}
 
 
+//
+// ─── Combining Shapes (with materials) ─────────────────────────────────── ✣ ─
+//
+// Same operators, but the material comes along. Smooth joins blend materials too.
 
-//--- Operators (surface)       -------------------------------
-
-// Same operators but carry color through. Colors blend on smooth joins.
-
-surface bsUnion( surface a, surface b ) {
+surface opUnion( surface a, surface b ) {
     if (a.sdf < b.sdf) {
         return a;
     } else {
@@ -136,48 +168,46 @@ surface bsUnion( surface a, surface b ) {
     }
 }
 
-surface bsSub( surface a, surface b ) {
-    if (-a.sdf > b.sdf) {
-        surface result;
-        result.sdf = -a.sdf;
-        result.color = a.color;
-        result.roughness = a.roughness;
-        result.isMetal = a.isMetal;
+// The freshly cut faces take the cutter's material.
+surface opSubtract( surface cutter, surface base ) {
+    if (-cutter.sdf > base.sdf) {
+        surface result = cutter;
+        result.sdf = -cutter.sdf;
         return result;
     } else {
-        return b;
+        return base;
     }
 }
 
-surface smUnion( surface a, surface b, float k ) {
-    float h = clamp(0.5 + 0.5*(b.sdf - a.sdf)/k, 0.0, 1.0);
-    surface final;
-    final.sdf = mix(b.sdf,  a.sdf,  h) - k*h*(1.0-h);
-    final.color = mix(b.color, a.color, h);
-    final.roughness = mix(b.roughness, a.roughness, h);
-    final.isMetal = mix(b.isMetal, a.isMetal, h);
-    return final;
-}/*
--------------------------------------------------------------*/
-
-
-
-//--- Rotation Helpers          -------------------------------
-
-// radians
-mat2 rot2D( float angle ) {
-    float s = sin(angle), c = cos(angle);
-    return mat2(c, -s, s, c);
+surface opSmoothUnion( surface a, surface b, float smoothness ) {
+    float blend = clamp(0.5 + 0.5 * (b.sdf - a.sdf) / smoothness, 0.0, 1.0);
+    float bump = smoothness * blend * (1.0 - blend);
+    surface result;
+    result.sdf       = mix(b.sdf,       a.sdf,       blend) - bump;
+    result.color     = mix(b.color,     a.color,     blend);
+    result.roughness = mix(b.roughness, a.roughness, blend);
+    result.isMetal   = mix(b.isMetal,   a.isMetal,   blend);
+    return result;
 }
 
-// degrees
-mat2 degrot2D( float angle ) {
-    return rot2D(radians(angle));
-}/*
--------------------------------------------------------------*/
-    
 
-//--- Scene Modules             -------------------------------
+//
+// ─── Rotation Helpers ──────────────────────────────────────────────────── ✣ ─
+//
+// pos.xz *= rotate2D(angle) spins a shape around the y-axis (pos.xy: z-axis, etc).
+
+mat2 rotate2D( float angleRadians ) {
+    float sinAngle = sin(angleRadians);
+    float cosAngle = cos(angleRadians);
+    return mat2(cosAngle, -sinAngle, sinAngle, cosAngle);
+}
+
+mat2 rotate2DDegrees( float angleDegrees ) {
+    return rotate2D(radians(angleDegrees));
+}
+
+
+//--- Scene Modules -------------------------------------------
 surface balls(vec3 pos,  vec3 masterPos ) {
     surface sphere1;
     sphere1.color = u_matColors[0];
@@ -219,8 +249,8 @@ surface balls(vec3 pos,  vec3 masterPos ) {
 
     sphere3.sdf = sdSphere(pos - sphere3Pos, 0.3);
 
-    surface balls1 = smUnion(sphere1, sphere2, 0.5);
-    surface ballsFinal = smUnion(balls1, sphere3, 0.5);
+    surface balls1 = opSmoothUnion(sphere1, sphere2, 0.5);
+    surface ballsFinal = opSmoothUnion(balls1, sphere3, 0.5);
 
     return ballsFinal;
 
@@ -239,7 +269,7 @@ float arrow( vec3 pos, vec3 startPos, vec3 endPos, float headLength, float headA
 
     float head = sdCapsule(g, headStartPos, endPos, radius);
 
-    float arrow = bsUnion(body, head);
+    float arrow = opUnion(body, head);
     
     return arrow;
 
@@ -259,13 +289,13 @@ surface origin( vec3 pos, float scale  ) {
 
     vec3 g = pos;
 
-    g.xy *= degrot2D(-90.0);
+    g.xy *= rotate2DDegrees(-90.0);
 
     y.sdf = arrow(g / scale, a, b, headLen, headAngle, radius) * scale;
 
     vec3 h = pos;
 
-    h.xz *= degrot2D(-90.0);
+    h.xz *= rotate2DDegrees(-90.0);
     z.sdf = arrow(h / scale, a, b, headLen, headAngle, radius) * scale;
 
 
@@ -281,8 +311,8 @@ surface origin( vec3 pos, float scale  ) {
     z.roughness = 0.5;
     z.isMetal = 0.0;
 
-    surface xy = bsUnion(x, y);
-    surface result = bsUnion(xy, z);
+    surface xy = opUnion(x, y);
+    surface result = opUnion(xy, z);
     return result;
 
 
@@ -294,55 +324,13 @@ surface ground( vec3 pos ) {
     ground.color = u_matColors[3];
     ground.roughness = u_matRoughness[3];
     ground.isMetal = 0.0;
-    ground.sdf = sdPlane(pos, vec4(0, 1, 0, 1.5));
+    ground.sdf = sdPlane(pos, vec3(0.0, 1.0, 0.0), 1.5);
 
     return ground;
 }
 
-surface pyramid(vec3 pos, vec3 offset, float height, float isMetal) {
-    surface pyramid;
-
-    pyramid.color = u_matColors[4];
-    pyramid.roughness = u_matRoughness[4];
-    pyramid.isMetal = isMetal;
-    pyramid.sdf = sdPyramid(pos - offset, height);
-
-    return pyramid;
-}
-
-surface house( vec3 pos, vec3 housePos, vec3 dimensions, float roofHeight, float roofScale, float masterScale, vec3 wallColor, float wallRoughness, float wallMetal, vec3 roofColor, float RoofRoughness, float roofMetal, float wallThickness ) {
-
-    float wallCube = sdBox(pos, dimensions);
 
 
-    float interiorBool = sdBox(pos, dimensions - wallThickness); 
-
-    vec3 g = dimensions / 3.0;
-    vec3 h = pos;
-    float doorBool = sdBox(h + 2.0, g);
-
-    return surface(interiorBool, wallColor, wallRoughness, wallMetal);
-
-
-    // return surface(doorBool, wallColor, wallRoughness, wallMetal);
-
-    surface walls = surface(0.0, wallColor, wallRoughness, wallMetal );
-    walls.sdf = bsSub(interiorBool, wallCube);
-
-
-    
-    float wallHeight = dimensions.z / roofScale;
-
-    vec3 roofpos = pos / roofScale;
-    surface roof;
-    roof.sdf = sdPyramid(vec3(roofpos.x, roofpos.y-wallHeight, roofpos.z), roofHeight) / roofScale;
-    roof.color = roofColor;
-    roof.roughness = RoofRoughness;
-    roof.isMetal = roofMetal;
-
-    return bsUnion(walls, roof);
-}/*
--------------------------------------------------------------*/
 
 
 // ***** ***** ***** Scene ***** ***** *****
@@ -353,7 +341,7 @@ surface map(vec3 pos) {
 
     surface origin = origin(pos, 1.0);
 
-    surface defaultScene = bsUnion(ground, origin);
+    surface defaultScene = opUnion(ground, origin);
 
     surface box; 
     box.sdf = sdBox(pos + 0.5, vec3(0.5));
@@ -361,11 +349,11 @@ surface map(vec3 pos) {
     box.roughness = 0.5;
     box.isMetal = 0.0;
 
-    surface result = bsUnion(defaultScene, box);
+    surface result = opUnion(defaultScene, box);
 
     surface balls = balls(pos, vec3(3.0, 0.0, 0.0));
 
-    result = bsUnion(result, balls);
+    result = opUnion(result, balls);
     return result;
 
 
@@ -379,7 +367,7 @@ float rayMarch( vec3 rayOrigin, vec3 rayDir ) {
     float t = 0.0;
     for (int i = 0; i < u_maxSteps; ++i) {
         vec3 pos = rayOrigin + rayDir * t;
-        float d  = map(pos).sdf;
+        float d = map(pos).sdf;
         if (d < u_hitThresh || t > u_maxDist) break;
         t += d;
     }
@@ -456,8 +444,8 @@ vec3 calcPBR(baseLight light, surface mat, vec3 rayOrigin, vec3 hitPos, vec3 pos
     }
 
     vec3 n = normalize(calcNormal(hitPos));
-    vec3 lightDir  = normalize(u_lightDir);
-    vec3 viewDir   = normalize(rayOrigin - hitPos);
+    vec3 lightDir = normalize(u_lightDir);
+    vec3 viewDir = normalize(rayOrigin - hitPos);
     vec3 halfwayDir = normalize(lightDir + viewDir);
 
     float nDotH = max(dot(n, halfwayDir), 0.0);
@@ -492,10 +480,10 @@ vec3 calcPBR(baseLight light, surface mat, vec3 rayOrigin, vec3 hitPos, vec3 pos
 
 void main() {
 
-    vec2 uv         = vUv.xy;
+    vec2 uv = vUv.xy;
     vec3 rayOrigin = u_camPos;
-    vec3 rayDir    = (u_camInvProjMat * vec4(uv * 2.0 - 1.0, 0.0, 1.0)).xyz;
-    rayDir         = normalize((u_camToWorldMat * vec4(rayDir, 0.0)).xyz);
+    vec3 rayDir = (u_camInvProjMat * vec4(uv * 2.0 - 1.0, 0.0, 1.0)).xyz;
+    rayDir = normalize((u_camToWorldMat * vec4(rayDir, 0.0)).xyz);
 
     float t = rayMarch(rayOrigin, rayDir);
 
