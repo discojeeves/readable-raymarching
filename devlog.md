@@ -21,5 +21,19 @@ Notes from building these scenes: what I tried, what broke, and what was hard to
 - js code seems pretty good, its repetitive in spots but it works and isnt too hard to follow imo
   - except for the uniforms section, that is hard to understand
 
-**What's next:**
+### **What's next:**
 - clean up the shader and make it easier to follow & understand
+
+## 2026-12-07: Shader cleaup + figuring out code style
+
+### **What I did:**
+- Cleaned up SDF, operator, rotation sections of the shader
+- Removed dead code
+- Determined style rules so I can stay consistent
+
+### **What was confusing or broke:**
+- sdBox: abs() folds space so u only deal with one quadrant, then you handle outside distance and inside distance
+- Hard to figure out a good balance of var names, comments, docs, stuff like that. Unfortunately, its not as easy as making every variable name 'longer' cuz its still math, and conceptually weird math at that. Splitting expressions up into steps improves readability pretty significantly imo 
+
+### **Whats Next:**
+- Fog / volumetrics (i am already lowk behind, I havent been locked in recently. locked out even, if you will 👺)
