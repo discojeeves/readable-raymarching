@@ -405,17 +405,17 @@ vec3 calcNormal( vec3 pos ) {
 }
 
 //Normal Distribution Function 
-float ggxDistribution(float nDotH, surface mat){
-    float alpha2 = mat.roughness * mat.roughness * mat.roughness * mat.roughness;
+float ggxDistribution(float nDotH, surface surf){
+    float alpha2 = surf.roughness * surf.roughness * surf.roughness * surf.roughness;
     float d = nDotH * nDotH * (alpha2 - 1.0) + 1.0;
     float ggxDistr = alpha2 / (PI * d * d);
     return ggxDistr; 
 }
 
 //Smith geometry 
-float geomSmith(float nDotV, float nDotL, surface mat){
+float geomSmith(float nDotV, float nDotL, surface surf){
 
-    float k = (mat.roughness + 1.0) * (mat.roughness + 1.0) / 8.0; 
+    float k = (surf.roughness + 1.0) * (surf.roughness + 1.0) / 8.0; 
     float gV = nDotV / ( nDotV * (1.0 - k) + k );
     float gL = nDotL / ( nDotL * (1.0 - k) + k );
 
@@ -423,14 +423,14 @@ float geomSmith(float nDotV, float nDotL, surface mat){
 }
 
 //schlick fresnel 
-vec3 schlickFresnel(float vDotH, surface mat){
-    vec3 F0 = mix(vec3(0.04), mat.color, mat.isMetal);
+vec3 schlickFresnel(float vDotH, surface surf){
+    vec3 F0 = mix(vec3(0.04), surf.color, surf.isMetal);
     vec3 fresnel = F0 + (1.0 - F0) * pow((1.0 - vDotH), 5.0);
     return fresnel;
 }
 
 //PBR Main Function
-vec3 calcPBR(baseLight light, surface mat, vec3 rayOrigin, vec3 hitPos, vec3 posDir, bool isDirLight){
+vec3 calcPBR(baseLight light, surface surf, vec3 rayOrigin, vec3 hitPos, vec3 posDir, bool isDirLight){
     
     vec3 lightIntensity = light.color * light.diffuseIntensity;
     vec3 l = vec3(0.0);
@@ -455,19 +455,19 @@ vec3 calcPBR(baseLight light, surface mat, vec3 rayOrigin, vec3 hitPos, vec3 pos
     float nDotV = max(dot(n, viewDir), 0.0);
 
 
-    vec3 F = schlickFresnel(vDotH, mat);
+    vec3 F = schlickFresnel(vDotH, surf);
     vec3 kS = F;
     vec3 kD = 1.0 - kS; 
-    vec3 fLambert = mat.color;
+    vec3 fLambert = surf.color;
 
     //kD + kS = 1.0; 
     vec3 diffuse = kD * fLambert / PI; 
 
 
-    vec3 specularNominator = F * ggxDistribution(nDotH, mat) * geomSmith(nDotV, nDotL, mat);
+    vec3 specularNominator = F * ggxDistribution(nDotH, surf) * geomSmith(nDotV, nDotL, surf);
     float specularDenominator = 4.0 * nDotL * nDotV + 0.0001;
     vec3 specular = specularNominator / specularDenominator;
-    vec3 ambient = light.color * light.ambientIntensity * mat.color;
+    vec3 ambient = light.color * light.ambientIntensity * surf.color;
 
     float shadow = shadowMarch(hitPos, lightDir);
 
