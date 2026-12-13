@@ -7,7 +7,7 @@ import GUI                     from 'https://cdn.jsdelivr.net/npm/lil-gui@0.19/+
 // ─── Config ───────────────────────────────────────────────────────────────────
 
 const materials = [
-    { name: 'Ground', color: 'rgba(210, 210, 210, 1)', roughness: 0.5 },
+    { name: 'Ground', color: 'rgb(36, 54, 107)', roughness: 0.5 },
     { name: 'Sphere', color: 'rgb(255, 0, 0)',         roughness: 0.5 },
 ];
 

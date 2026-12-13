@@ -241,7 +241,9 @@ surface map( vec3 pos ) {
 
 
 
-// ***** Ray stuff *****
+//
+// ─── Ray Stuff ─────────────────────────────────────────────────────────── ✣ ─
+//
 
 float rayMarch( vec3 rayOrigin, vec3 rayDir ) {
     float t = 0.0;
@@ -271,7 +273,8 @@ float shadowMarch(vec3 hitPos, vec3 lightDir) {
 
 
 
-// ***** ***** ***** PBR Shading ***** ***** *****
+// === Pbr Lighting ======================================================== ✣ =
+
 
 //normal calculations
 vec3 calcNormal( vec3 pos ) {
@@ -365,21 +368,27 @@ void main() {
     vec3 rayDir = (u_camInvProjMat * vec4(uv * 2.0 - 1.0, 0.0, 1.0)).xyz;
     rayDir = normalize((u_camToWorldMat * vec4(rayDir, 0.0)).xyz);
 
-    float t = rayMarch(rayOrigin, rayDir);
+    float dist = rayMarch(rayOrigin, rayDir);
 
     baseLight light;
     light.color = u_lightColor;
     light.diffuseIntensity = u_diffIntensity;
     light.ambientIntensity = u_ambientIntensity;
 
-
-    if (t >= u_maxDist) {
-        fragColor = vec4(u_clearColor, 1.0);
+    vec3 fogColor = vec3(0.9f);
+    
+    float density = 0.1;
+    float transmittance = exp(-density * dist);
+    
+    if (dist >= u_maxDist) {
+        vec3 final = mix(fogColor, u_clearColor, transmittance);
+        fragColor = vec4(final, 1.0);
     } else {
-        vec3 hitPos = rayOrigin + rayDir * t;
-        surface hit = map(hitPos);
-        vec3 color = calcPBR(light , hit, rayOrigin, hitPos, u_lightDir, true);
-        fragColor = vec4(color, 1.0);
+        vec3 hitPos = rayOrigin + rayDir * dist;
+
+        vec3 surfaceColor = calcPBR(light, map(hitPos), rayOrigin, hitPos, u_lightDir, true);
+        vec3 final = mix(fogColor, surfaceColor, transmittance);
+        fragColor = vec4(final, 1.0);
        
     }
 }
