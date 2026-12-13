@@ -20,8 +20,8 @@ const materials = [
 
 async function loadShaders() {
     return Promise.all([
-        fetch('./shaders/vert.glsl').then(r => r.text()),
-        fetch('./shaders/frag.glsl').then(r => r.text()),
+        fetch('./shaders/main.vert').then(r => r.text()),
+        fetch('./shaders/main.frag').then(r => r.text()),
     ]);
 }
 
