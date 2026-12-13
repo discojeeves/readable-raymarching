@@ -15,10 +15,13 @@ const materials = [
 
 // ─── Setup ────────────────────────────────────────────────────────────────────
 
+// Three writes #version itself (see glslVersion); the files keep theirs so the linter can read them standalone.
+const stripVersion = src => src.replace(/^#version .*\n/, '');
+
 async function loadShaders() {
     return Promise.all([
-        fetch('./shaders/main.vert').then(r => r.text()),
-        fetch('./shaders/main.frag').then(r => r.text()),
+        fetch('./shaders/main.vert').then(r => r.text()).then(stripVersion),
+        fetch('./shaders/main.frag').then(r => r.text()).then(stripVersion),
     ]);
 }
 
@@ -136,7 +139,7 @@ function buildUniforms(camera, backgroundColor, materials) {
 
 function buildRaymarchPlane(camera, scene, vert, frag, uniforms) {
     const geometry = new three.PlaneGeometry();
-    const material = new three.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms });
+    const material = new three.RawShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms, glslVersion: three.GLSL3 });
 
     const nearPlaneWidth  = camera.near * Math.tan(three.MathUtils.degToRad(camera.fov / 2)) * camera.aspect * 2;
     const nearPlaneHeight = nearPlaneWidth / camera.aspect;

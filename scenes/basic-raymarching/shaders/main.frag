@@ -1,9 +1,10 @@
-
+#version 300 es
 precision highp float;
 
 #define PI 3.14159265358979
 // From vertex shader
 in vec2 vUv;
+out vec4 fragColor;
 
 // Uniforms
 uniform vec3 u_matColors[8];
@@ -494,12 +495,12 @@ void main() {
 
 
     if (t >= u_maxDist) {
-        gl_FragColor = vec4(u_clearColor, 1.0);
+        fragColor = vec4(u_clearColor, 1.0);
     } else {
         vec3 hitPos = rayOrigin + rayDir * t;
         surface hit = map(hitPos);
         vec3 color = calcPBR(light , hit, rayOrigin, hitPos, u_lightDir, true);
-        gl_FragColor = vec4(color, 1.0);
+        fragColor = vec4(color, 1.0);
        
     }
 }
