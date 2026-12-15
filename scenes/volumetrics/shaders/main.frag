@@ -15,6 +15,8 @@ uniform float u_hitThresh;
 uniform float u_maxDist;
 uniform int u_maxSteps;
 
+uniform float u_volStepSize; 
+
 uniform vec3 u_camPos;
 uniform mat4 u_camToWorldMat;
 uniform mat4 u_camInvProjMat;
@@ -27,9 +29,8 @@ uniform float u_ambientIntensity;
 
 uniform float u_time;
 
-//
+
 // ─── Structs ───────────────────────────────────────────────────────────── ✣ ─
-//
 
 // Carries distance + material data through the scene
 struct surface {
@@ -47,7 +48,6 @@ struct baseLight {
 
 
 /* === Signed Distance Functions =========================================== ✣ ─
-
   An SDF ("signed distance function") answers one question: how far is this
   point from the shape's surface? Positive = outside, negative = inside,
   zero = exactly on the surface.
@@ -122,11 +122,9 @@ float sdCapsule( vec3 pos, vec3 startPos, vec3 endPos, float radius ) {
 }
 
 
-//
-// ─── Combining Shapes ──────────────────────────────────────────────────── ✣ ─
-//
-// `union` is a reserved word in GLSL, hence the `op` prefix.
-
+/* ─── Operators ──────────────────────────────────────────────────── ✣ ─
+    union` is a reserved word in GLSL, hence the `op` prefix.
+*/
 // Union keeps the closer surface; intersect keeps the farther one.
 float opUnion    ( float distA, float distB ) { return min(distA, distB); }
 float opIntersect( float distA, float distB ) { return max(distA, distB); }
@@ -156,11 +154,9 @@ float opSmoothIntersect( float distA, float distB, float smoothness ) {
 }
 
 
-//
-// ─── Combining Shapes (with materials) ─────────────────────────────────── ✣ ─
-//
-// Same operators, but the material comes along. Smooth joins blend materials too.
-
+/* ─── Operators (with materials) ─────────────────────────────────── ✣ ─
+    Same operators, but the material comes along. Smooth joins blend materials too.
+*/
 surface opUnion( surface a, surface b ) {
     if (a.sdf < b.sdf) {
         return a;
@@ -191,12 +187,9 @@ surface opSmoothUnion( surface a, surface b, float smoothness ) {
     return result;
 }
 
-
-//
-// ─── Rotation Helpers ──────────────────────────────────────────────────── ✣ ─
-//
-// pos.xz *= rotate2D(angle) spins a shape around the y-axis (pos.xy: z-axis, etc).
-
+/* ─── Rotation Helpers ──────────────────────────────────────────────────── ✣ ─
+    pos.xz *= rotate2D(angle) spins a shape around the y-axis (pos.xy: z-axis, etc).
+*/
 mat2 rotate2D( float angleRadians ) {
     float sinAngle = sin(angleRadians);
     float cosAngle = cos(angleRadians);
@@ -207,10 +200,7 @@ mat2 rotate2DDegrees( float angleDegrees ) {
     return rotate2D(radians(angleDegrees));
 }
 
-
-//
 // ─── Scene ─────────────────────────────────────────────────────────────── ✣ ─
-//
 
 surface ground( vec3 pos ) {
     surface ground;
@@ -231,21 +221,70 @@ surface sphere( vec3 pos ) {
 }
 
 surface map( vec3 pos ) {
-    return opUnion(ground(pos), sphere(pos));
+    return ground(pos);
+    // return opUnion(ground(pos), sphere(pos));
 }
 
-
-//
 // ─── Volumetrics ───────────────────────────────────────────────────────── ✣ ─
-//
 
+//return density of the fog at point pos
+float volume(vec3 pos) {
+    return -sdSphere(pos, 1.0);
+}
 
+vec2 intersectBoundingSphere(vec3 rayOrigin, vec3 rayDir, vec3 boundingCenter, float boundingRadius) {
 
-//
+    float along = dot(boundingCenter - rayOrigin, rayDir);
+    float camToBoundCenter = length(boundingCenter - rayOrigin);
+
+    float closestDist = sqrt(camToBoundCenter * camToBoundCenter - along * along);
+    if (closestDist * closestDist > boundingRadius * boundingRadius) {
+        return vec2(1.0, 0.0); //this will fail the volStart >= volEnd test in volumeMarch
+    }
+    float halfChord = sqrt((boundingRadius * boundingRadius) - (closestDist * closestDist));
+    float entryDist = along - halfChord;
+    float exitDist = along + halfChord;
+
+    
+    return vec2 (entryDist, exitDist);
+}
+
+vec4 volumeMarch(vec3 rayOrigin, vec3 rayDir, float hitDist) {
+    const int MAX_VOL_STEPS = 256;
+    float transmittance = 1.0;
+
+    vec3 fogLight = vec3(0.0); //amnt of light that comes thru fog 
+
+    //how far along the ray it passes closest to the bounding sphere's center
+
+    vec2 volInterval = intersectBoundingSphere(rayOrigin, rayDir, vec3(0.0), 1.00);
+    float volStart = max(volInterval.x, 0.0);
+    float volEnd = min(volInterval.y, hitDist);
+
+    
+    if (volStart >= volEnd) {
+        return vec4(vec3(0.0), 1.0);
+    }
+    float depth = volStart;
+    for(int i = 0; i < MAX_VOL_STEPS; i++) {
+            if (depth >= volEnd) break;
+            vec3 pos = rayOrigin + rayDir * depth;
+            float density = volume(pos);
+
+            if (density > 0.0) {
+                float sliceTransmittance = exp(-density * u_volStepSize);
+                vec3 fogColor = vec3(mix(vec3(1.0), vec3(0.0), density));
+                fogLight += transmittance * (1.0 - sliceTransmittance) * fogColor;
+                transmittance *= sliceTransmittance;
+            }
+            depth += u_volStepSize;
+        }
+    return vec4(fogLight, transmittance);
+}
+
 // ─── Ray Stuff ─────────────────────────────────────────────────────────── ✣ ─
-//
 
-float rayMarch( vec3 rayOrigin, vec3 rayDir ) {
+float surfaceMarch( vec3 rayOrigin, vec3 rayDir ) {
     float t = 0.0;
     for (int i = 0; i < u_maxSteps; ++i) {
         vec3 pos = rayOrigin + rayDir * t;
@@ -255,6 +294,8 @@ float rayMarch( vec3 rayOrigin, vec3 rayDir ) {
     }
     return t;
 }
+
+// === Pbr Lighting ======================================================== ✣ =
 
 float shadowMarch(vec3 hitPos, vec3 lightDir) {
     float t = 0.001;
@@ -270,11 +311,6 @@ float shadowMarch(vec3 hitPos, vec3 lightDir) {
     }
     return 1.0;
 }
-
-
-
-// === Pbr Lighting ======================================================== ✣ =
-
 
 //normal calculations
 vec3 calcNormal( vec3 pos ) {
@@ -358,37 +394,67 @@ vec3 calcPBR(baseLight light, surface surf, vec3 rayOrigin, vec3 hitPos, vec3 po
 }
 
 
-
-
-
 void main() {
 
     vec2 uv = vUv.xy;
     vec3 rayOrigin = u_camPos;
     vec3 rayDir = (u_camInvProjMat * vec4(uv * 2.0 - 1.0, 0.0, 1.0)).xyz;
     rayDir = normalize((u_camToWorldMat * vec4(rayDir, 0.0)).xyz);
-
-    float dist = rayMarch(rayOrigin, rayDir);
-
     baseLight light;
     light.color = u_lightColor;
     light.diffuseIntensity = u_diffIntensity;
     light.ambientIntensity = u_ambientIntensity;
+    
 
-    vec3 fogColor = vec3(0.9f);
-    
-    float density = 0.1;
-    float transmittance = exp(-density * dist);
-    
-    if (dist >= u_maxDist) {
-        vec3 final = mix(fogColor, u_clearColor, transmittance);
-        fragColor = vec4(final, 1.0);
+    float hitDist = surfaceMarch(rayOrigin, rayDir);
+    vec3 surfaceColor = vec3(0.0);
+     
+    if (hitDist >= u_maxDist) {
+        surfaceColor = vec3(0.08f, 0.2f, 0.42f);
     } else {
-        vec3 hitPos = rayOrigin + rayDir * dist;
-
-        vec3 surfaceColor = calcPBR(light, map(hitPos), rayOrigin, hitPos, u_lightDir, true);
-        vec3 final = mix(fogColor, surfaceColor, transmittance);
-        fragColor = vec4(final, 1.0);
-       
+        vec3 hitPos = rayOrigin + rayDir * hitDist;
+        surfaceColor = calcPBR(light, map(hitPos), rayOrigin, hitPos, u_lightDir, true);
     }
+
+    vec4 fog = volumeMarch(rayOrigin, rayDir, hitDist);
+    float transmittance = fog.a;
+
+    vec3 final = fog.rgb + surfaceColor * transmittance;
+    fragColor = vec4(final, 1.0);
 }
+
+
+/*
+if (hitDist >= u_maxDist) {
+    // vec3 final = mix(fogColor, u_clearColor, transmittance);
+    // fragColor = vec4(final, 1.0);
+    fragColor = vec4(u_clearColor, 1.0);
+} else {
+    vec3 hitPos = rayOrigin + rayDir * hitDist;
+
+    vec3 surfaceColor = calcPBR(light, map(hitPos), rayOrigin, hitPos, u_lightDir, true);
+
+    vec4 res = volumeMarch(rayOrigin, rayDir, hitDist);
+    vec3 fogColor = res.rgb;
+    float transmittance = res.a;
+    vec3 final = fogColor + surfaceColor * transmittance;
+    fragColor = vec4(final, 1.0);
+    
+}
+
+*/
+/*
+
+hitdist = surfaceMarch(...)
+
+if miss:
+    color = clear color 
+if hit a surface:
+    color = PBR shit at hitPos
+
+volStart = 0.0
+volEnd = min(hitDist, 20.0)
+
+
+
+*/

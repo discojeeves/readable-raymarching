@@ -7,8 +7,9 @@ import GUI                     from 'https://cdn.jsdelivr.net/npm/lil-gui@0.19/+
 // ─── Config ───────────────────────────────────────────────────────────────────
 
 const materials = [
-    { name: 'Ground', color: 'rgb(36, 54, 107)', roughness: 0.5 },
-    { name: 'Sphere', color: 'rgb(255, 0, 0)',         roughness: 0.5 },
+    { name: 'Ground', color: 'rgb(224, 224, 224)', roughness: 0.5 },
+    { name: 'Sphere', color: 'rgb(255, 0, 0)', roughness: 0.5 },
+
 ];
 
 
@@ -110,10 +111,12 @@ function buildUniforms(camera, backgroundColor, materials) {
     const MAX_MATERIALS = 8;
 
     return {
-        u_hitThresh:        { value: 0.001 },
-        u_maxDist:          { value: 50 },
-        u_maxSteps:         { value: 200 },
+        u_hitThresh: { value: 0.001 },
+        u_maxDist: { value: 50 },
+        u_maxSteps: { value: 200 },
 
+        u_volStepSize: {value: 0.05},
+        
         u_clearColor:       { value: backgroundColor },
         u_resolution:       { value: new three.Vector2() },
 
