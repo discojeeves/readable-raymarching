@@ -233,7 +233,7 @@ float volume(vec3 pos) {
 }
 
 vec2 intersectBoundingSphere(vec3 rayOrigin, vec3 rayDir, vec3 boundingCenter, float boundingRadius) {
-
+    //how far along the ray it passes closest to the bounding sphere's center
     float along = dot(boundingCenter - rayOrigin, rayDir);
     float camToBoundCenter = length(boundingCenter - rayOrigin);
 
@@ -251,11 +251,10 @@ vec2 intersectBoundingSphere(vec3 rayOrigin, vec3 rayDir, vec3 boundingCenter, f
 
 vec4 volumeMarch(vec3 rayOrigin, vec3 rayDir, float hitDist) {
     const int MAX_VOL_STEPS = 256;
-    float transmittance = 1.0;
+    float transmittance = 1.0; // amount of light that comes thru the fog from behind it (1.0 is all)
 
-    vec3 fogLight = vec3(0.0); //amnt of light that comes thru fog 
+    vec3 fogLight = vec3(0.0); //light that fog adds
 
-    //how far along the ray it passes closest to the bounding sphere's center
 
     vec2 volInterval = intersectBoundingSphere(rayOrigin, rayDir, vec3(0.0), 1.00);
     float volStart = max(volInterval.x, 0.0);
@@ -410,7 +409,7 @@ void main() {
     vec3 surfaceColor = vec3(0.0);
      
     if (hitDist >= u_maxDist) {
-        surfaceColor = vec3(0.08f, 0.2f, 0.42f);
+        surfaceColor = u_clearColor;
     } else {
         vec3 hitPos = rayOrigin + rayDir * hitDist;
         surfaceColor = calcPBR(light, map(hitPos), rayOrigin, hitPos, u_lightDir, true);
@@ -424,37 +423,3 @@ void main() {
 }
 
 
-/*
-if (hitDist >= u_maxDist) {
-    // vec3 final = mix(fogColor, u_clearColor, transmittance);
-    // fragColor = vec4(final, 1.0);
-    fragColor = vec4(u_clearColor, 1.0);
-} else {
-    vec3 hitPos = rayOrigin + rayDir * hitDist;
-
-    vec3 surfaceColor = calcPBR(light, map(hitPos), rayOrigin, hitPos, u_lightDir, true);
-
-    vec4 res = volumeMarch(rayOrigin, rayDir, hitDist);
-    vec3 fogColor = res.rgb;
-    float transmittance = res.a;
-    vec3 final = fogColor + surfaceColor * transmittance;
-    fragColor = vec4(final, 1.0);
-    
-}
-
-*/
-/*
-
-hitdist = surfaceMarch(...)
-
-if miss:
-    color = clear color 
-if hit a surface:
-    color = PBR shit at hitPos
-
-volStart = 0.0
-volEnd = min(hitDist, 20.0)
-
-
-
-*/
