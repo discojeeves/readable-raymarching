@@ -237,11 +237,11 @@ vec2 intersectBoundingSphere(vec3 rayOrigin, vec3 rayDir, vec3 boundingCenter, f
     float along = dot(boundingCenter - rayOrigin, rayDir);
     float camToBoundCenter = length(boundingCenter - rayOrigin);
 
-    float closestDist = sqrt(camToBoundCenter * camToBoundCenter - along * along);
-    if (closestDist * closestDist > boundingRadius * boundingRadius) {
+    float closestDistSqr = max(camToBoundCenter * camToBoundCenter - along * along, 0.0);
+    if (closestDistSqr > boundingRadius * boundingRadius) {
         return vec2(1.0, 0.0); //this will fail the volStart >= volEnd test in volumeMarch
     }
-    float halfChord = sqrt((boundingRadius * boundingRadius) - (closestDist * closestDist));
+    float halfChord = sqrt((boundingRadius * boundingRadius) - (closestDistSqr));
     float entryDist = along - halfChord;
     float exitDist = along + halfChord;
 
