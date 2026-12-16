@@ -16,6 +16,7 @@ uniform float u_maxDist;
 uniform int u_maxSteps;
 
 uniform float u_volStepSize; 
+uniform bool u_drawDistanceFog;
 
 uniform vec3 u_camPos;
 uniform mat4 u_camToWorldMat;
@@ -228,7 +229,7 @@ surface map( vec3 pos ) {
 // ─── Volumetrics ───────────────────────────────────────────────────────── ✣ ─
 
 //return density of the fog at point pos
-float volume(vec3 pos) {
+float volumeDensity(vec3 pos) {
     return -sdSphere(pos, 1.0);
 }
 
@@ -246,39 +247,39 @@ vec2 intersectBoundingSphere(vec3 rayOrigin, vec3 rayDir, vec3 boundingCenter, f
     float exitDist = along + halfChord;
 
     
-    return vec2 (entryDist, exitDist);
+    return vec2 (entryDist, exitDist); 
 }
 
-vec4 volumeMarch(vec3 rayOrigin, vec3 rayDir, float hitDist) {
+vec4 volumeMarch(vec3 rayOrigin, vec3 rayDir, float hitDist, out float volStart, out float volEnd) {
     const int MAX_VOL_STEPS = 256;
-    float transmittance = 1.0; // amount of light that comes thru the fog from behind it (1.0 is all)
+    float transmittance = 1.0; // amount of light that comes thru the volume from behind it (1.0 is all)
 
-    vec3 fogLight = vec3(0.0); //light that fog adds
-
+    vec3 volumeLight = vec3(0.0); //light that the volume adds
 
     vec2 volInterval = intersectBoundingSphere(rayOrigin, rayDir, vec3(0.0), 1.00);
-    float volStart = max(volInterval.x, 0.0);
-    float volEnd = min(volInterval.y, hitDist);
+    volStart = max(volInterval.x, 0.0);
+    volEnd = min(volInterval.y, hitDist);
 
-    
+    //triggers if the ray misses the volume, see intersectBoundingSphere()
     if (volStart >= volEnd) {
+        volStart = volEnd = hitDist;
         return vec4(vec3(0.0), 1.0);
     }
     float depth = volStart;
     for(int i = 0; i < MAX_VOL_STEPS; i++) {
             if (depth >= volEnd) break;
             vec3 pos = rayOrigin + rayDir * depth;
-            float density = volume(pos);
+            float density = volumeDensity(pos);
 
             if (density > 0.0) {
                 float sliceTransmittance = exp(-density * u_volStepSize);
-                vec3 fogColor = vec3(mix(vec3(1.0), vec3(0.0), density));
-                fogLight += transmittance * (1.0 - sliceTransmittance) * fogColor;
+                vec3 volumeColor = vec3(mix(vec3(1.0), vec3(0.0), density));
+                volumeLight += transmittance * (1.0 - sliceTransmittance) * volumeColor;
                 transmittance *= sliceTransmittance;
             }
             depth += u_volStepSize;
         }
-    return vec4(fogLight, transmittance);
+    return vec4(volumeLight, transmittance);
 }
 
 // ─── Ray Stuff ─────────────────────────────────────────────────────────── ✣ ─
@@ -414,12 +415,15 @@ void main() {
         vec3 hitPos = rayOrigin + rayDir * hitDist;
         surfaceColor = calcPBR(light, map(hitPos), rayOrigin, hitPos, u_lightDir, true);
     }
+    float volStart, volEnd;
 
-    vec4 fog = volumeMarch(rayOrigin, rayDir, hitDist);
-    float transmittance = fog.a;
+    vec4 volume = volumeMarch(rayOrigin, rayDir, hitDist, volStart, volEnd);
+    float transmittance = volume.a;
 
-    vec3 final = fog.rgb + surfaceColor * transmittance;
+    
+    vec3 final = volume.rgb + surfaceColor * transmittance;
     fragColor = vec4(final, 1.0);
+
 }
 
 
