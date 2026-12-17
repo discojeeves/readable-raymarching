@@ -37,3 +37,30 @@ Notes from building these scenes: what I tried, what broke, and what was hard to
 
 ### **Whats Next:**
 - Fog / volumetrics (i am already lowk behind, I havent been locked in recently. locked out even, if you will 👺)
+
+## 2026-12-10 ... 17: Fog + first real volume march
+
+### **What I did:**
+- New volumetrics scene w/ same bones as the first one 
+- Distance fog: blend toward a fog color using `exp(-density * distance)` (Beer–Lambert)
+- Volume march: small fixed steps through the volume, each step blocks some light and adds some of its own
+- Only march where the volume actually is: find where the ray enters/exits a bounding sphere (the math is so weird i still don't fully get it), march between those
+- Fog in front of AND behind the volume, stacked back to front as layers
+- Switched shaders to `RawShaderMaterial` + GLSL 3.00, renamed them to `.vert`/`.frag` so the linter knows which is which
+- Fixed the GUI (js is so weird)
+
+### **What was confusing or broke:**
+- Lost a lot of time to GLSL versions. Three.js adds stuff to the top of your shader, so the linter I installed (GLSL Lint extesion on VSCode) and the browser were basically checking two different files
+- Crashed the GPU lol. Forgot to set a uniform in JS so step size was 0 → infinite volumeMarch loop → Chrome blocked WebGL until I restarted it. Always give GPU loops a hard max
+- Kept mixing up "distance to nearest surface" (SDF) and "how far the ray went" 
+- `max` instead of `min` for where the volume ends made it smear all the way to the ground
+- sqrt of a negative = NaN, and NaN makes every comparison false, so my "skip this ray" check didn't skip anything
+- Layering made no sense at first. I just had to sit with it for a bit to wrap my head around it
+
+### **Whats Next:**
+- Noise for density so it looks like a cloud instead of a ball
+- Lighting inside volumes 
+- I gotta start the first tutorial (raymarching basics) at some point, I'm behind on this. senioritis is in full effect 
+
+
+
