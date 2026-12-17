@@ -158,19 +158,19 @@ function buildRaymarchPlane(camera, scene, vert, frag, uniforms) {
     camera.add(plane);
 }
 
-function setupGUI(uniforms, materials) {
+function setupGUI(uniforms, materials, cameraParams) {
     const gui = new GUI({ title: 'Controls' });
 
     const lightDir = { x: 0.5, y: 0.5, z: 0.5 };
     const syncLightDir = () => uniforms.u_lightDir.value.set(lightDir.x, lightDir.y, lightDir.z).normalize();
 
     gui.addFolder('Camera')
-        .add({ moveSpeed: 5.0 }, 'moveSpeed', 0.5, 20, 0.5).name('FPS Speed');
+        .add(cameraParams, 'moveSpeed', 0.5, 20, 0.5).name('FPS Speed');
 
     const marchFolder = gui.addFolder('Raymarcher');
     marchFolder.add(uniforms.u_maxSteps,  'value', 10,      1000,  1   ).name('Max Steps');
     marchFolder.add(uniforms.u_maxDist,   'value', 10,      2000,  10  ).name('Max Distance');
-    marchFolder.add(uniforms.u_hitThresh, 'value', 0.00000001, 0.01       ).name('Hit Threshold');
+    marchFolder.add(uniforms.u_hitThresh, 'value', 0.00000001, 0.01).name('Hit Threshold');
 
     const lightFolder = gui.addFolder('Lighting');
     lightFolder.add(uniforms.u_diffIntensity,    'value', 0, 20,  0.01).name('Diffuse');
@@ -178,6 +178,11 @@ function setupGUI(uniforms, materials) {
     lightFolder.add(lightDir, 'x', -1, 1, 0.01).name('Light X').onChange(syncLightDir);
     lightFolder.add(lightDir, 'y', -1, 1, 0.01).name('Light Y').onChange(syncLightDir);
     lightFolder.add(lightDir, 'z', -1, 1, 0.01).name('Light Z').onChange(syncLightDir);
+
+    const volFolder = gui.addFolder('Volumetrics');
+    volFolder.add(uniforms.u_volStepSize,          'value', 0.005, 0.5, 0.005).name('Volume Step Size');
+    volFolder.add(uniforms.u_distanceFogDensity,   'value', 0,     0.5, 0.001).name('Fog Density');
+    volFolder.addColor(uniforms.u_distanceFogColor, 'value').name('Fog Color');
 
     const matFolder = gui.addFolder('Materials');
     materials.forEach((mat, i) => {
@@ -260,5 +265,5 @@ const controls              = setupControls(camera, renderer);
 const uniforms              = buildUniforms(camera, backgroundColor, materials);
 
 buildRaymarchPlane(camera, scene, vert, frag, uniforms);
-setupGUI(uniforms, materials);
+setupGUI(uniforms, materials, controls.params);
 startRenderLoop(renderer, scene, camera, controls, uniforms);
