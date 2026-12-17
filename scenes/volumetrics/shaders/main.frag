@@ -6,7 +6,8 @@ precision highp float;
 in vec2 vUv;
 out vec4 fragColor;
 
-// Uniforms
+// ─── Uniforms ──────────────────────────────────────────────────────────── ✣ ─
+
 uniform vec3 u_matColors[8];
 uniform float u_matRoughness[8];
 uniform vec3 u_clearColor;
@@ -16,7 +17,9 @@ uniform float u_maxDist;
 uniform int u_maxSteps;
 
 uniform float u_volStepSize; 
-uniform bool u_drawDistanceFog;
+
+uniform float u_distanceFogDensity;
+uniform vec3 u_distanceFogColor;
 
 uniform vec3 u_camPos;
 uniform mat4 u_camToWorldMat;
@@ -228,7 +231,7 @@ surface map( vec3 pos ) {
 
 // ─── Volumetrics ───────────────────────────────────────────────────────── ✣ ─
 
-//return density of the fog at point pos
+//return density of the volume at point pos
 float volumeDensity(vec3 pos) {
     return -sdSphere(pos, 1.0);
 }
@@ -280,6 +283,12 @@ vec4 volumeMarch(vec3 rayOrigin, vec3 rayDir, float hitDist, out float volStart,
             depth += u_volStepSize;
         }
     return vec4(volumeLight, transmittance);
+}
+
+vec4 fogLayer(float len) {
+    float transmittance = exp(-u_distanceFogDensity * len);
+    vec3 fogLight = u_distanceFogColor * (1.0 - transmittance);
+    return vec4(fogLight, transmittance);
 }
 
 // ─── Ray Stuff ─────────────────────────────────────────────────────────── ✣ ─
@@ -416,14 +425,19 @@ void main() {
         surfaceColor = calcPBR(light, map(hitPos), rayOrigin, hitPos, u_lightDir, true);
     }
     float volStart, volEnd;
-
     vec4 volume = volumeMarch(rayOrigin, rayDir, hitDist, volStart, volEnd);
-    float transmittance = volume.a;
+
+    vec4 fogC = fogLayer( hitDist - volEnd);
+
+    vec4 fogA = fogLayer(volStart);
 
     
-    vec3 final = volume.rgb + surfaceColor * transmittance;
+    //layer on effects back to front
+    vec3 final = surfaceColor;
+    final = fogC.rgb +  fogC.a * final;
+    final = volume.rgb + volume.a * final;
+    final = fogA.rgb + fogA.a * final;
+
     fragColor = vec4(final, 1.0);
 
 }
-
-

@@ -115,7 +115,10 @@ function buildUniforms(camera, backgroundColor, materials) {
         u_maxDist: { value: 50 },
         u_maxSteps: { value: 200 },
 
-        u_volStepSize: {value: 0.05},
+        u_volStepSize: { value: 0.05 },
+        u_distanceFogColor: { value: new three.Color(0.2, 0.2, 0.2) },
+        u_distanceFogDensity: { value: 0.1 },
+        
         
         u_clearColor:       { value: backgroundColor },
         u_resolution:       { value: new three.Vector2() },
