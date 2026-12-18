@@ -17,6 +17,9 @@ uniform float u_maxDist;
 uniform int u_maxSteps;
 
 uniform float u_volStepSize; 
+uniform float u_volDensity;
+uniform float u_valueNoiseScale;
+uniform float u_valueNoiseStrength;
 
 uniform float u_distanceFogDensity;
 uniform vec3 u_distanceFogColor;
@@ -32,6 +35,8 @@ uniform float u_diffIntensity;
 uniform float u_ambientIntensity;
 
 uniform float u_time;
+
+uniform float u_devSphereRadius;
 
 
 // ─── Structs ───────────────────────────────────────────────────────────── ✣ ─
@@ -229,11 +234,68 @@ surface map( vec3 pos ) {
     // return opUnion(ground(pos), sphere(pos));
 }
 
+
+// ─── Noise Functions ───────────────────────────────────────────────────── ✣ 
+
+//David Hoskins "Hash without Sine" 
+//https://www.shadertoy.com/view/4djSRW
+float hash(vec3 p3)
+{
+	p3  = fract(p3 * .1031);
+    p3 += dot(p3, p3.zyx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+
+float valueNoise(vec3 pos){
+    vec3 cell = floor(pos);
+    vec3 f = fract(pos);
+    //smooth out so cell edges don't show up as creases
+    vec3 blend = smoothstep(0.0, 1.0, f);
+
+    //corner x, y, z offset
+    float c000 = hash(cell);
+    float c100 = hash(cell + vec3(1.0, 0.0, 0.0));
+
+
+    float c010 = hash(cell + vec3(0.0, 1.0, 0.0));
+    float c110 = hash(cell + vec3(1.0, 1.0, 0.0));
+
+
+    float c001 = hash(cell + vec3(0.0, 0.0, 1.0));
+    float c101 = hash(cell + vec3(1.0, 0.0, 1.0));
+
+
+    float c011 = hash(cell + vec3(0.0, 1.0, 1.0));
+    float c111 = hash(cell + vec3(1.0, 1.0, 1.0));
+
+    //noise w/ x blended, y offset, z offset
+    float nx00 = mix(c000, c100, blend.x);
+    float nx10 = mix(c010, c110, blend.x);
+
+    float nx01 = mix(c001, c101, blend.x);
+    float nx11 = mix(c011, c111, blend.x);
+
+    float nxy0 = mix(nx00, nx10, blend.y);
+    float nxy1 = mix(nx01, nx11, blend.y);
+    
+    float nxyz = mix(nxy0, nxy1, blend.z);
+
+    return nxyz;
+
+
+}
+
+
+
+
+
 // ─── Volumetrics ───────────────────────────────────────────────────────── ✣ ─
 
 //return density of the volume at point pos
+
 float volumeDensity(vec3 pos) {
-    return -sdSphere(pos, 1.0);
+    float ballDensity = -sdSphere(pos, u_devSphereRadius) / u_devSphereRadius;
+    return ballDensity - valueNoise(pos * u_valueNoiseScale) * u_valueNoiseStrength;
 }
 
 vec2 intersectBoundingSphere(vec3 rayOrigin, vec3 rayDir, vec3 boundingCenter, float boundingRadius) {
@@ -254,12 +316,12 @@ vec2 intersectBoundingSphere(vec3 rayOrigin, vec3 rayDir, vec3 boundingCenter, f
 }
 
 vec4 volumeMarch(vec3 rayOrigin, vec3 rayDir, float hitDist, out float volStart, out float volEnd) {
-    const int MAX_VOL_STEPS = 256;
+    const int MAX_VOL_STEPS = 512;
     float transmittance = 1.0; // amount of light that comes thru the volume from behind it (1.0 is all)
 
     vec3 volumeLight = vec3(0.0); //light that the volume adds
 
-    vec2 volInterval = intersectBoundingSphere(rayOrigin, rayDir, vec3(0.0), 1.00);
+    vec2 volInterval = intersectBoundingSphere(rayOrigin, rayDir, vec3(0.0), u_devSphereRadius);
     volStart = max(volInterval.x, 0.0);
     volEnd = min(volInterval.y, hitDist);
 
@@ -275,7 +337,7 @@ vec4 volumeMarch(vec3 rayOrigin, vec3 rayDir, float hitDist, out float volStart,
             float density = volumeDensity(pos);
 
             if (density > 0.0) {
-                float sliceTransmittance = exp(-density * u_volStepSize);
+                float sliceTransmittance = exp(-density * u_volDensity * u_volStepSize);
                 vec3 volumeColor = vec3(mix(vec3(1.0), vec3(0.0), density));
                 volumeLight += transmittance * (1.0 - sliceTransmittance) * volumeColor;
                 transmittance *= sliceTransmittance;

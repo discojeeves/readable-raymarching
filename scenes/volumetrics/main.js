@@ -117,9 +117,12 @@ function buildUniforms(camera, backgroundColor, materials) {
 
         u_volStepSize: { value: 0.05 },
         u_distanceFogColor: { value: new three.Color(0.2, 0.2, 0.2) },
-        u_distanceFogDensity: { value: 0.1 },
-        
-        
+        u_distanceFogDensity: { value: 0.0 },
+
+        u_volDensity: { value: 5.0 },
+        u_valueNoiseScale: { value: 4.0 },
+        u_valueNoiseStrength: { value: 0.5 },
+
         u_clearColor:       { value: backgroundColor },
         u_resolution:       { value: new three.Vector2() },
 
@@ -139,7 +142,9 @@ function buildUniforms(camera, backgroundColor, materials) {
         u_matRoughness:     { value: Array.from({ length: MAX_MATERIALS }, (_, i) =>
                                 i < materials.length ? materials[i].roughness : 0) },
 
-        u_time:             { value: 0 },
+        u_time: { value: 0 },
+        
+        u_devSphereRadius: { value: 1.0 },
     };
 }
 
@@ -181,6 +186,9 @@ function setupGUI(uniforms, materials, cameraParams) {
 
     const volFolder = gui.addFolder('Volumetrics');
     volFolder.add(uniforms.u_volStepSize,          'value', 0.005, 0.5, 0.005).name('Volume Step Size');
+    volFolder.add(uniforms.u_volDensity, 'value', 0, 30, 0.1).name('Volume Density');
+    volFolder.add(uniforms.u_valueNoiseScale,      'value', 0.5,   20,  0.1  ).name('Noise Scale');
+    volFolder.add(uniforms.u_valueNoiseStrength,   'value', 0,     2,   0.01 ).name('Noise Strength');
     volFolder.add(uniforms.u_distanceFogDensity,   'value', 0,     0.5, 0.001).name('Fog Density');
     volFolder.addColor(uniforms.u_distanceFogColor, 'value').name('Fog Color');
 
@@ -191,6 +199,9 @@ function setupGUI(uniforms, materials, cameraParams) {
         matFolder.add(mat, 'roughness', 0, 1, 0.01).name(mat.name + ' Roughness')
             .onChange(v => uniforms.u_matRoughness.value[i] = v);
     });
+
+    const devFolder = gui.addFolder('dev');
+    devFolder.add(uniforms.u_devSphereRadius, 'value', 0.25, 20, 0.1).name('Vol sphere radius');
 
     makeDraggable(gui.domElement);
 }
